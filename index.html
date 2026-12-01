@@ -50,6 +50,17 @@ textarea{min-height:70px;resize:vertical}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips label,.chips button{margin:0;display:flex;align-items:center;gap:4px;border:1px solid var(--bd);border-radius:20px;padding:6px 10px;color:var(--tx);background:var(--card);font-size:13px;cursor:pointer}
 .two{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.slots{margin-top:10px;border-top:1px dashed var(--bd);padding-top:6px}
+.sl{display:flex;align-items:center;gap:8px;padding:6px;font-size:14px;border-radius:8px}
+.sl .btn{width:32px;height:32px;min-width:32px;border-radius:8px;font-size:15px;padding:0}
+.sl.on{background:var(--pri2)}
+.sl.dn .t{text-decoration:line-through;color:var(--mut)}
+.srow{border:1px solid var(--bd);border-radius:12px;padding:8px;margin:6px 0}
+.srow label{margin:0 0 2px;font-size:12px}
+.srow .g{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+.srow .g2{display:grid;grid-template-columns:2fr 1fr auto;gap:6px}
+.srow input{padding:8px}
+.tm{font-size:12px;color:var(--mut);min-width:84px}
 .empty{text-align:center;color:var(--mut);padding:30px 10px}
 .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .stat div{background:var(--pri2);border-radius:12px;padding:10px;text-align:center;font-size:12px;color:var(--mut)}
@@ -75,6 +86,10 @@ textarea{min-height:70px;resize:vertical}
   </div>
   <label>একক (ঐচ্ছিক)</label><input type="text" id="fu" placeholder="ঘণ্টা / মিনিট / পৃষ্ঠা / গ্লাস / বেলা">
   <label>কোন কোন দিনে হবে</label><div class="chips" id="fd"></div>
+  <label>⏰ কখন করবেন (সময়সূচি)</label>
+  <div id="slots"></div>
+  <button type="button" class="btn" id="addslot" style="width:100%;font-size:14px">+ সময় যোগ করুন</button>
+  <div class="tgt" style="margin-top:6px">একই কাজের একাধিক সময় দেওয়া যায়। যেমন বই পড়া: সকাল ৮টায় গণিত ১০ পৃষ্ঠা, বিকাল ৫টায় ইংরেজি ১০ পৃষ্ঠা।</div>
   <div class="row" style="margin-top:16px">
     <button class="btn w" id="fdel" style="display:none;padding:0 12px">মুছুন</button>
     <span class="grow"></span>
@@ -97,12 +112,24 @@ const strip=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
 const ALL=[0,1,2,3,4,5,6];
 const PRESETS=[['😴','ঘুম',8,'ঘণ্টা',0.5],['🍚','সময়মতো খাওয়া',3,'বেলা',1],['💧','পানি পান',8,'গ্লাস',1],['🏃','ব্যায়াম',30,'মিনিট',10],['🕌','নামায',5,'ওয়াক্ত',1],['📖','বই পড়া',20,'পৃষ্ঠা',5],['🚶','হাঁটা',30,'মিনিট',10],['🎓','পড়াশোনা',2,'ঘণ্টা',0.5],['📵','মোবাইল কম ব্যবহার',2,'ঘণ্টার কম',0.5]];
 const defaults=()=>PRESETS.slice(0,6).map((p,i)=>({id:'d'+i,icon:p[0],name:p[1],target:p[2],unit:p[3],step:p[4],days:ALL}));
-function load(){try{const s=JSON.parse(localStorage.getItem('routine-v1'));if(s&&s.tasks)return s}catch(e){}return{tasks:defaults(),logs:{},notes:{}}}
+function load(){try{const s=JSON.parse(localStorage.getItem('routine-v1'));if(s&&s.tasks)return s}catch(e){}return{tasks:defaults(),logs:{},notes:{},slotDone:{}}}
 function save(){try{localStorage.setItem('routine-v1',JSON.stringify(S))}catch(e){}}
-let S=load();S.notes=S.notes||{};
+let S=load();S.notes=S.notes||{};S.slotDone=S.slotDone||{};
 let tab='today',sel=strip(new Date()),editId=null;
 const todayD=()=>strip(new Date());
 
+const uid=()=>Math.random().toString(36).slice(2,8);
+function fmtT(v){if(!v)return'';const[h,m]=v.split(':').map(Number);const p=h<4?'রাত':h<6?'ভোর':h<12?'সকাল':h<15?'দুপুর':h<17?'বিকাল':h<19?'সন্ধ্যা':'রাত';return p+' '+bn(h%12||12)+':'+bn(pad(m))}
+const slotTxt=s=>fmtT(s.from)+(s.to?' – '+fmtT(s.to):'');
+const toMin=v=>{const[h,m]=v.split(':').map(Number);return h*60+m};
+const sdKey=(t,s)=>t.id+'|'+s.id;
+const isSD=(d,t,s)=>!!(S.slotDone[key(d)]||{})[sdKey(t,s)];
+function toggleSlot(d,t,s){const k=key(d);S.slotDone[k]=S.slotDone[k]||{};const on=!S.slotDone[k][sdKey(t,s)];
+  if(on)S.slotDone[k][sdKey(t,s)]=1;else delete S.slotDone[k][sdKey(t,s)];
+  const a=parseFloat(s.amt)||0;if(a)setCnt(d,t.id,cnt(d,t.id)+(on?a:-a));save()}
+function isNow(d,s){if(key(d)!==key(todayD())||!s.from||!s.to)return false;const n=new Date(),m=n.getHours()*60+n.getMinutes();return m>=toMin(s.from)&&m<toMin(s.to)}
+const sortSlots=a=>(a||[]).slice().sort((x,y)=>(x.from||'99').localeCompare(y.from||'99'));
+function slotLine(t,s){return `<span class="grow t"><b>${slotTxt(s)}</b>${s.label?' · '+esc(s.label):''}${parseFloat(s.amt)?' · '+num(parseFloat(s.amt))+' '+esc(t.unit):''}</span>`}
 const tasksFor=d=>S.tasks.filter(t=>t.days.includes(d.getDay()));
 const cnt=(d,id)=>(S.logs[key(d)]||{})[id]||0;
 function setCnt(d,id,v){const k=key(d);S.logs[k]=S.logs[k]||{};S.logs[k][id]=Math.max(0,Math.round(v*100)/100);save()}
@@ -124,8 +151,19 @@ function renderToday(){
   h+=ts.map(t=>{const c=cnt(sel,t.id),ok=c>=t.target;
     return `<div class="card ${ok?'done':''}"><div class="row"><span class="ico">${esc(t.icon||'✅')}</span><div class="grow"><div class="name">${ok?'✅ ':''}${esc(t.name)}</div><div class="tgt">লক্ষ্য: ${num(t.target)} ${esc(t.unit)}</div></div><button class="btn" data-e="${t.id}" aria-label="সম্পাদনা">✎</button></div>
     <div class="bar"><u style="width:${Math.min(c/t.target,1)*100}%"></u></div>
-    <div class="row"><button class="btn" data-m="${t.id}">−</button><span class="cnt">${num(c)} / ${num(t.target)}</span><button class="btn p" data-p="${t.id}">+</button><span class="grow"></span><button class="btn" data-f="${t.id}" style="padding:0 12px;font-size:14px">সম্পন্ন</button></div></div>`}).join('');
+    <div class="row"><button class="btn" data-m="${t.id}">−</button><span class="cnt">${num(c)} / ${num(t.target)}</span><button class="btn p" data-p="${t.id}">+</button><span class="grow"></span><button class="btn" data-f="${t.id}" style="padding:0 12px;font-size:14px">সম্পন্ন</button></div>${t.slots&&t.slots.length?'<div class="slots">'+sortSlots(t.slots).map(s=>{const dn=isSD(sel,t,s);return `<div class="sl ${dn?'dn':''} ${isNow(sel,s)?'on':''}"><button class="btn ${dn?'p':''}" data-s="${t.id}|${s.id}">${dn?'✓':''}</button>${slotLine(t,s)}</div>`}).join('')+'</div>':''}</div>`}).join('');
   h+=`<div class="card"><label style="margin-top:0">📝 আজকের নোট</label><textarea id="note" placeholder="আজকের দিন কেমন গেল? কী শিখলেন?">${esc(S.notes[key(sel)]||'')}</textarea></div>`;
+  return h;
+}
+function renderPlan(){
+  const ts=tasksFor(sel),items=[];ts.forEach(t=>(t.slots||[]).forEach(s=>items.push({t,s})));
+  items.sort((a,b)=>(a.s.from||'99').localeCompare(b.s.from||'99'));
+  let h=`<h1>সময়সূচি</h1><div class="sub">${dateLabel()}</div>${weekStrip()}`;
+  if(!items.length)h+='<div class="empty">এই দিনের জন্য কোনো সময় ঠিক করা নেই।<br>"আজ" ট্যাবে কাজের ✎ চেপে সময় যোগ করুন।</div>';
+  h+=items.map(({t,s})=>{const dn=isSD(sel,t,s);
+    return `<div class="card sl ${dn?'dn':''} ${isNow(sel,s)?'on':''}" style="padding:12px"><span class="ico">${esc(t.icon||'✅')}</span><div class="grow t"><div class="name">${esc(t.name)}</div><div class="tgt"><b>${slotTxt(s)}</b>${s.label?' · '+esc(s.label):''}${parseFloat(s.amt)?' · '+num(parseFloat(s.amt))+' '+esc(t.unit):''}</div></div><button class="btn ${dn?'p':''}" data-s="${t.id}|${s.id}" style="width:40px;height:40px">${dn?'✓':''}</button></div>`}).join('');
+  const none=ts.filter(t=>!(t.slots&&t.slots.length));
+  if(none.length)h+=`<div class="card"><div class="tgt">সময় ঠিক করা হয়নি:</div><div style="margin-top:6px">${none.map(t=>esc((t.icon||'')+' '+t.name)).join(' · ')}</div></div>`;
   return h;
 }
 function streak(){let s=0,d=todayD();if(pct(d)<1)d=addD(d,-1);while(tasksFor(d).length&&pct(d)>=1){s++;d=addD(d,-1)}return s}
@@ -147,9 +185,9 @@ function renderSettings(){
   <div class="card"><b>ব্যাকআপ ফিরিয়ে আনুন</b><div style="margin-top:10px"><input type="file" id="imp" accept=".json,application/json"></div></div>
   <div class="card"><b>সব ডেটা মুছুন</b><div class="tgt" style="margin:4px 0 10px">সব কাজ ও হিসাব মুছে যাবে।</div><button class="btn w" id="rst" style="padding:0 14px">রিসেট</button></div>`;
 }
-const NAV=[['today','🗓️','আজ'],['report','📊','রিপোর্ট'],['set','⚙️','সেটিং']];
+const NAV=[['today','🗓️','আজ'],['plan','⏰','সময়সূচি'],['report','📊','রিপোর্ট'],['set','⚙️','সেটিং']];
 function render(){
-  $('#app').innerHTML=tab==='report'?renderReport():tab==='set'?renderSettings():renderToday();
+  $('#app').innerHTML=tab==='report'?renderReport():tab==='set'?renderSettings():tab==='plan'?renderPlan():renderToday();
   $('#nav').innerHTML=NAV.map(([k,i,l])=>`<button class="${tab===k?'on':''}" data-t="${k}"><span>${i}</span>${l}</button>`).join('');
   $('#fab').style.display=tab==='today'?'block':'none';
 }
@@ -157,6 +195,8 @@ function render(){
 // ---- dialog ----
 $('#fd').innerHTML=ORDER.map(d=>`<label><input type="checkbox" value="${d}" checked>${DN[d]}</label>`).join('');
 $('#pre').innerHTML=PRESETS.map((p,i)=>`<button type="button" data-pr="${i}">${p[0]} ${p[1]}</button>`).join('');
+function slotRow(s){s=s||{id:uid()};
+  return `<div class="srow" data-sid="${s.id}"><div class="g"><div><label>শুরু</label><input type="time" class="sf" value="${s.from||''}"></div><div><label>শেষ</label><input type="time" class="st" value="${s.to||''}"></div></div><div class="g2"><input type="text" class="sn" placeholder="বিষয়/নোট (যেমন: গণিত)" value="${esc(s.label||'')}"><input type="number" class="sa" placeholder="কতটুকু" step="any" inputmode="decimal" value="${s.amt||''}"><button type="button" class="btn w" data-rs="1" style="min-width:38px;height:38px;font-size:15px">✕</button></div></div>`}
 function fill(icon,name,target,unit,step){$('#fi').value=icon;$('#fn').value=name;$('#ft').value=target;$('#fu').value=unit;$('#fp').value=step}
 function openForm(id){
   editId=id;const t=S.tasks.find(x=>x.id===id);
@@ -164,6 +204,7 @@ function openForm(id){
   $('#pre-wrap').style.display=t?'none':'block';
   t?fill(t.icon||'✅',t.name,t.target,t.unit,t.step||1):fill('✅','',1,'',1);
   document.querySelectorAll('#fd input').forEach(c=>c.checked=t?t.days.includes(+c.value):true);
+  $('#slots').innerHTML=sortSlots(t&&t.slots).map(x=>slotRow(x)).join('');
   $('#fdel').style.display=t?'block':'none';$('#dlg').showModal();
 }
 $('#fcan').onclick=()=>$('#dlg').close();
@@ -172,17 +213,21 @@ $('#fsave').onclick=()=>{
   const days=[...document.querySelectorAll('#fd input:checked')].map(c=>+c.value);
   if(!name){$('#fn').focus();return}
   if(!days.length){alert('অন্তত একটি দিন বেছে নিন');return}
-  const o={name,target,step,icon:$('#fi').value.trim()||'✅',unit:$('#fu').value.trim(),days};
+  const slots=[...document.querySelectorAll('#slots .srow')].map(r=>({id:r.dataset.sid,from:r.querySelector('.sf').value,to:r.querySelector('.st').value,label:r.querySelector('.sn').value.trim(),amt:r.querySelector('.sa').value})).filter(x=>x.from);
+  const o={name,target,step,icon:$('#fi').value.trim()||'✅',unit:$('#fu').value.trim(),days,slots};
   const t=S.tasks.find(x=>x.id===editId);
   if(t)Object.assign(t,o);else S.tasks.push({id:'t'+Date.now(),...o});
   save();$('#dlg').close();render();
 };
 $('#fdel').onclick=()=>{if(confirm('এই কাজটি তালিকা থেকে বাদ দিবেন?')){S.tasks=S.tasks.filter(x=>x.id!==editId);save();$('#dlg').close();render()}};
+$('#addslot').onclick=()=>$('#slots').insertAdjacentHTML('beforeend',slotRow());
 $('#fab').onclick=()=>openForm(null);
 
 // ---- events ----
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,input');if(!b)return;const D=b.dataset;
+  if(D.rs){b.closest('.srow').remove();return}
+  if(D.s){const[ti,si]=D.s.split('|'),tk=S.tasks.find(x=>x.id===ti),sl=tk&&(tk.slots||[]).find(x=>x.id===si);if(sl){toggleSlot(sel,tk,sl);render()}return}
   if(D.pr){const p=PRESETS[D.pr];fill(...p);return}
   if(D.t){tab=D.t;render();return}
   if(D.d){const [y,m,d]=D.d.split('-');sel=new Date(+y,m-1,+d);render();return}
@@ -192,12 +237,12 @@ document.addEventListener('click',e=>{
   if(b.id==='pw'){sel=addD(sel,-7);render()}
   if(b.id==='nw'){sel=addD(sel,7);render()}
   if(b.id==='exp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='routine-backup-'+key(new Date())+'.json';a.click()}
-  if(b.id==='rst'&&confirm('সত্যিই সব ডেটা মুছবেন?')){S={tasks:defaults(),logs:{},notes:{}};save();render()}
+  if(b.id==='rst'&&confirm('সত্যিই সব ডেটা মুছবেন?')){S={tasks:defaults(),logs:{},notes:{},slotDone:{}};save();render()}
 });
 document.addEventListener('input',e=>{if(e.target.id==='note'){S.notes[key(sel)]=e.target.value;save()}});
 document.addEventListener('change',e=>{
   if(e.target.id!=='imp')return;const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.tasks||!d.logs)throw 0;S=d;S.notes=S.notes||{};save();render();alert('ব্যাকআপ ফিরে এসেছে')}catch(x){alert('ফাইলটি সঠিক নয়')}};r.readAsText(f);
+  const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.tasks||!d.logs)throw 0;S=d;S.notes=S.notes||{};S.slotDone=S.slotDone||{};save();render();alert('ব্যাকআপ ফিরে এসেছে')}catch(x){alert('ফাইলটি সঠিক নয়')}};r.readAsText(f);
 });
 render();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
